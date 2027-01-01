@@ -1,0 +1,65 @@
+{
+  "app": "2028-nachimban",
+  "appVersion": "0.5.0",
+  "schemaVersion": 1,
+  "dataVersion": 5,
+  "pwVersion": 1,
+  "updated": "2027-01-01",
+  "files": {
+    "themes.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2027-01-01"
+    },
+    "conversion.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2026 수시NAVI"
+    },
+    "settings.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2026-12-31 확정"
+    },
+    "terms.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "대입 사전 v1.1 기반"
+    },
+    "schedule.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "대교협 2025.8.28."
+    },
+    "quiz.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2026-12-31 확정"
+    },
+    "subjects.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2025-09-30 어디가 기준"
+    },
+    "admissions/index.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2026 결과·2027 주요사항"
+    },
+    "interview.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2026-12-31 확정"
+    },
+    "pe.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2026-12-31 수집본"
+    },
+    "pe_exam.json": {
+      "version": 1,
+      "updated": "2027-01-01",
+      "sourceDate": "2027학년도 시·도교육청 공고"
+    }
+  }
+}
