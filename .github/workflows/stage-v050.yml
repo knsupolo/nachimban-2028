@@ -26,7 +26,7 @@ jobs:
           git -C "$src" remote add origin https://github.com/knsupolo/nachimban-2028-test.git
           git -C "$src" fetch --depth=1 origin "$source"
           test "$(git -C "$src" rev-parse FETCH_HEAD)" = "$source"
-          mapfile -t files < <(git -C "$src" ls-tree -r --name-only "$source" | grep -E '^(README_.*[.]md$|index[.]html$|manifest[.]json$|sw[.]js$|app/|assets/|data/)')
+          mapfile -t files < <(git -c core.quotepath=false -C "$src" ls-tree -r --name-only "$source" | grep -E '^(README_.*[.]md$|index[.]html$|manifest[.]json$|sw[.]js$|app/|assets/|data/)')
           test "${#files[@]}" -eq 44
           git -C "$src" archive "$source" -- "${files[@]}" | tar -x -C "$GITHUB_WORKSPACE"
           test ! -e gas/Code.gs
