@@ -20,18 +20,19 @@ import {
   getActiveThemeId,
   getThemeInfo,
   listThemes
-} from './theme.js?v=0.5.0';
+} from './theme.js?v=0.5.1-ui2';
 import { checkAccess, verifyPassword, isAuthConfigured } from './auth.js?v=0.5.0';
 import { renderGradesView, getOverallAvg } from './features/grades.js?v=0.5.0';
 import { renderDictView } from './features/dict.js?v=0.5.0';
-import { renderScheduleView, getNextMyEvent } from './features/schedule.js?v=0.5.0';
+import { renderScheduleView, getNextMyEvent } from './features/schedule.js?v=0.5.1';
 import { renderGuideView } from './features/guide.js?v=0.5.0';
 import { renderQuizView } from './features/quiz.js?v=0.5.0';
 import { renderCardsView } from './features/cards.js?v=0.5.0';
 import { renderMajorsView } from './features/majors.js?v=0.5.0';
 import { renderCutoffsView } from './features/cutoffs.js?v=0.5.0';
-import { renderInterviewView } from './features/interview.js?v=0.5.0';
-import { renderPeView } from './features/pe.js?v=0.5.0';
+import { renderInterviewView, isInterviewAudioBusy, isInterviewViewActive, leaveInterviewView } from './features/interview.js?v=0.5.1';
+import { renderPeView } from './features/pe.js?v=0.5.1';
+import { renderCharacterMenu, renderCharacterHero, isCharacterTheme, openCharacterShortcut, installStudentPageEnhancements } from './character-menu.js?v=0.5.1-ui2';
 
 let accessGranted = false;
 
@@ -122,7 +123,9 @@ function getFeatureCtx() {
 export function navigate(route, push = true) {
   if (!accessGranted) return;
   const valid = ['home', 'grades', 'explore', 'practice', 'dict', 'schedule', 'settings'];
-  state.route = valid.includes(route) ? route : 'home';
+  const next = valid.includes(route) ? route : 'home';
+  if (next !== 'practice' || state.practiceSub !== 'interview') leaveInterviewView();
+  state.route = next;
   if (location.hash !== `#${state.route}`) {
     if (push) history.pushState({ route: state.route }, '', `#${state.route}`);
     else history.replaceState({ route: state.route }, '', `#${state.route}`);
@@ -187,7 +190,9 @@ async function renderHome(root) {
     .filter((it) => it.startDate >= todayStr)
     .slice(0, 3);
 
+  const character = isCharacterTheme(theme.id);
   root.innerHTML = `
+    ${character ? renderCharacterHero(theme, dday, overall, escapeHtml) + renderCharacterMenu(theme.id) : `
     <section class="hero-card" aria-label="수능 D-day">
       <div class="hero-eyebrow">${escapeHtml(CONFIG.CSAT_LABEL)} · 2027.11.18.(목)</div>
       <h2 class="hero-dday">${escapeHtml(dday)}</h2>
@@ -201,6 +206,7 @@ async function renderHome(root) {
         <p class="mascot-speech">${escapeHtml(theme.greeting)}</p>
       </div>
     </section>
+    `}
 
     <section class="card">
       <div class="card-head">
@@ -247,6 +253,9 @@ async function renderHome(root) {
   root.querySelectorAll('[data-go]').forEach((btn) => {
     btn.addEventListener('click', () => navigate(btn.dataset.go));
   });
+  root.querySelectorAll('[data-shortcut]').forEach((btn) => {
+    btn.addEventListener('click', () => openCharacterShortcut(btn.dataset.shortcut, state, navigate));
+  });
 }
 
 async function renderExplore(root) {
@@ -281,6 +290,8 @@ async function renderExplore(root) {
 }
 
 function renderPractice(root) {
+  if (state.practiceSub === 'interview' && isInterviewViewActive(root.querySelector('#practice-body'))) return;
+  if (state.practiceSub !== 'interview') leaveInterviewView();
   const tabsHtml = `
     <div class="chip-row" role="tablist" aria-label="연습 메뉴">
       <button class="chip-btn ${state.practiceSub === 'quiz' ? 'active' : ''}" type="button" data-pr="quiz">자가 진단</button>
@@ -292,6 +303,8 @@ function renderPractice(root) {
   root.innerHTML = `${tabsHtml}<div id="practice-body" class="list-stack"></div>`;
   root.querySelectorAll('[data-pr]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (state.practiceSub === btn.dataset.pr) return;
+      if (state.practiceSub === 'interview') leaveInterviewView();
       state.practiceSub = btn.dataset.pr;
       renderPractice(root);
     });
@@ -314,14 +327,14 @@ async function renderSettings(root) {
   const themes = await listThemes();
   const audio = await getAudioStats();
   const metaText = state.meta
-    ? `앱 버전 ${state.meta.appVersion} · 안내 정보 기준일 ${state.meta.updated}`
+    ? `앱 버전 ${CONFIG.APP_VERSION} · 안내 정보 기준일 ${state.meta.updated}`
     : `앱 버전 ${CONFIG.APP_VERSION}`;
 
   root.innerHTML = `
     <section class="card">
       <div class="card-head">
         <h3 class="card-title">테마 (바꿔도 내 기록은 그대로예요)</h3>
-        <span class="badge">4종</span>
+        <span class="badge">${themes.length}종</span>
       </div>
       <div class="theme-grid" role="group" aria-label="테마 선택">
         ${themes
@@ -354,6 +367,10 @@ async function renderSettings(root) {
           <option value="large" ${settings.fontSize === 'large' ? 'selected' : ''}>크게</option>
         </select>
       </div>
+      <label style="display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;">
+        <input id="toggle-click-sound" type="checkbox" ${settings.clickSound !== false ? 'checked' : ''} style="width:20px;height:20px;" />
+        <span><strong>버튼 클릭음</strong><br /><small class="muted">버튼을 누를 때 짧은 소리 (녹음 중에는 자동 무음)</small></span>
+      </label>
       <label style="display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;">
         <input id="toggle-pe" type="checkbox" ${profile.isPe ? 'checked' : ''} style="width:20px;height:20px;" />
         <span><strong>체대 준비 모드</strong> (끄면 실기 탭을 숨겨요)</span>
@@ -401,6 +418,12 @@ async function renderSettings(root) {
   root.querySelector('#font-size-select').addEventListener('change', (e) => {
     applyFontSize(e.target.value, true);
     showToast('글자 크기를 바꿨어요.');
+  });
+
+  root.querySelector('#toggle-click-sound').addEventListener('change', (e) => {
+    updateSettings({ clickSound: e.target.checked });
+    if (e.target.checked) playButtonClick();
+    showToast(e.target.checked ? '버튼 클릭음을 켰어요.' : '버튼 클릭음을 껐어요.');
   });
 
   root.querySelector('#toggle-pe').addEventListener('change', (e) => {
@@ -451,11 +474,15 @@ const AUTH_CHAR_MAP = {
   track: './assets/characters/stopi.svg',
   blue: './assets/characters/nachimi.svg',
   night: './assets/characters/byeori.svg',
-  soft: './assets/characters/eongi.svg'
+  soft: './assets/characters/eongi.svg',
+  'char-a': './assets/characters/nachimi-sticker.svg',
+  'char-b': './assets/characters/nachimi-sticker.svg',
+  'char-c': './assets/characters/nachimi-sticker.svg',
+  'char-d': './assets/characters/nachimi-sticker.svg'
 };
 
 function syncAuthCoverTheme(themeId) {
-  const safeId = AUTH_CHAR_MAP[themeId] ? themeId : 'track';
+  const safeId = AUTH_CHAR_MAP[themeId] ? themeId : 'char-d';
   const mascot = document.getElementById('auth-mascot');
   const decor = document.getElementById('auth-decor');
   const submitBtn = document.getElementById('auth-submit');
@@ -513,7 +540,99 @@ function openDeleteModal() {
   cancelBtn.focus();
 }
 
+/* ---------------- 공통 버튼 키감 · 짧은 클릭음 ---------------- */
+
+// 별도 음원 다운로드 없이 38ms 길이의 작은 클릭 소리만 생성합니다.
+// 입력란·비밀번호 숫자·녹음 중·녹음 시작 버튼에는 소리를 내지 않아요.
+let clickContext = null;
+let clickBuffer = null;
+let lastClickAt = -Infinity;
+const PRESS_TARGET = 'button, summary, [role="button"]';
+
+function canClickSound() {
+  return getSettings().clickSound !== false &&
+    !isInterviewAudioBusy() &&
+    !Array.from(document.querySelectorAll('audio')).some((audio) => !audio.paused && !audio.ended);
+}
+
+function playButtonClick() {
+  if (!canClickSound()) return;
+  const now = performance.now();
+  if (now - lastClickAt < 45) return;
+  lastClickAt = now;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!clickContext || clickContext.state === 'closed') {
+      clickContext = new AudioCtx();
+      clickBuffer = null;
+    }
+    const ctx = clickContext;
+    if (!clickBuffer) {
+      const count = Math.round(ctx.sampleRate * 0.038);
+      clickBuffer = ctx.createBuffer(1, count, ctx.sampleRate);
+      const samples = clickBuffer.getChannelData(0);
+      let previous = 0;
+      for (let i = 0; i < count; i++) {
+        const t = i / ctx.sampleRate;
+        const noise = Math.random() * 2 - 1;
+        const high = noise - previous;
+        previous = noise;
+        const envelope = Math.min(1, t / 0.001) * Math.exp(-t / 0.006);
+        samples[i] = 0.32 * high * envelope;
+      }
+    }
+    const emit = () => {
+      if (ctx.state !== 'running' || performance.now() - now > 200 || !canClickSound()) return;
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = clickBuffer;
+      gain.gain.value = 0.16;
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      source.onended = () => { source.disconnect(); gain.disconnect(); };
+      source.start();
+    };
+    if (ctx.state === 'running') emit();
+    else ctx.resume().then(emit).catch(() => {});
+  } catch { /* 브라우저 무음/오디오 미지원 상황에서도 버튼 기능은 정상 */ }
+}
+
+function setupButtonFeedback() {
+  const pressed = new Map();
+  const targetOf = (event) => {
+    const target = event.target?.closest?.(PRESS_TARGET);
+    return target && !target.matches(':disabled, [aria-disabled="true"]') ? target : null;
+  };
+  const release = (event) => {
+    const target = pressed.get(event.pointerId);
+    pressed.delete(event.pointerId);
+    if (target && !Array.from(pressed.values()).includes(target)) target.classList.remove('is-key-pressed');
+  };
+  document.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const target = targetOf(event);
+    if (!target) return;
+    pressed.set(event.pointerId, target);
+    target.classList.add('is-key-pressed');
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerup', release, true);
+  document.addEventListener('pointercancel', release, true);
+  window.addEventListener('blur', () => {
+    pressed.forEach((target) => target.classList.remove('is-key-pressed'));
+    pressed.clear();
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.isTrusted) return; // .click()로 실행되는 내부 동작에 중복음 방지
+    const target = targetOf(event);
+    if (!target || target.id === 'btn-rec-toggle') return;
+    playButtonClick();
+  }, true);
+}
+
 function setupStaticBindings() {
+  setupButtonFeedback();
+  installStudentPageEnhancements(document.getElementById('view-root'), () => state);
   document.querySelectorAll('[data-nav]').forEach((el) => {
     el.addEventListener('click', () => navigate(el.dataset.nav));
   });
@@ -685,7 +804,7 @@ async function init() {
   }
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=0.5.0-lock1').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=0.5.1').catch(() => {});
   }
 }
 
