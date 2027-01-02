@@ -2,7 +2,7 @@
 <html lang="ko" data-theme="char-d" data-font-size="normal">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
     <meta name="theme-color" content="#F1E4FC" />
     <meta name="apple-mobile-web-app-title" content="입시나침반" />
     <title>2028 내 입시 나침반</title>
@@ -26,12 +26,52 @@
         }
       })();
     </script>
+    <script>
+      // iOS Safari: avoid keyboard-triggered auto zoom, without disabling ordinary pinch zoom.
+      // Preserve intentional zoom; restore the original viewport as soon as input ends.
+      (() => {
+        const ios = /iP(?:hone|ad|od)/i.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const viewport = document.querySelector('meta[name="viewport"]');
+        if (!ios || !viewport) return;
+        const initial = viewport.content;
+        const editingViewport = initial + ', maximum-scale=1.0';
+        const field = node => node instanceof Element && node.closest(
+          'textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]):not([type=hidden]):not([type=range]):not([type=color]), [contenteditable=true]'
+        );
+        let cleanup;
+        const restore = () => {
+          clearTimeout(cleanup);
+          if (viewport.content === editingViewport) viewport.content = initial;
+        };
+        const prepare = target => {
+          const el = field(target);
+          if (!el || el.disabled || el.readOnly || (window.visualViewport?.scale || 1) > 1.02) return;
+          if (viewport.content === initial) viewport.content = editingViewport;
+          clearTimeout(cleanup);
+          cleanup = setTimeout(() => {
+            if (!field(document.activeElement)) restore();
+          }, 900);
+        };
+        document.addEventListener('touchstart', e => prepare(e.target), {capture: true, passive: true});
+        document.addEventListener('pointerdown', e => {
+          if (e.pointerType !== 'touch') prepare(e.target);
+        }, true);
+        document.addEventListener('focusin', e => prepare(e.target), true);
+        document.addEventListener('focusout', () => {
+          clearTimeout(cleanup);
+          cleanup = setTimeout(() => { if (!field(document.activeElement)) restore(); }, 0);
+        }, true);
+        window.addEventListener('pagehide', restore);
+      })();
+    </script>
     <!-- 첫 페인트부터 인증 화면만 노출: 외부 CSS/JS가 늦더라도 잠금 유지 -->
     <style>
       .hidden { display: none !important; }
       body.auth-locked > :not(#auth-overlay):not(script) { display: none !important; }
     </style>
-    <link rel="stylesheet" href="./app/theme.css?v=0.5.1" />
+    <link rel="stylesheet" href="./app/theme.css?v=0.6.0-menu1-zoomfix" />
+    <link rel="stylesheet" href="./app/guidebook.css?v=0.6.0-menu1-navfix" />
   </head>
   <body class="auth-locked">
     <!-- 카톡/인앱 브라우저 외부 열기 안내 배너 -->
@@ -46,13 +86,16 @@
     <div class="app-shell">
       <header class="app-header">
         <h1 class="app-title">2028 내 입시 나침반</h1>
-        <button class="icon-btn" type="button" data-nav="settings" aria-label="설정 열기">⚙ 설정</button>
+        <div class="app-header-actions">
+          <button class="icon-btn" type="button" data-nav="guidebook" aria-label="가이드북 열기">가이드북</button>
+          <button class="icon-btn" type="button" data-nav="settings" aria-label="설정 열기">⚙ 설정</button>
+        </div>
       </header>
 
       <main id="view-root" class="main-content" aria-live="polite"></main>
     </div>
 
-    <!-- 하단 탭 5개 (기획안 v2 기준: 홈 · 내 성적 · 탐색 · 연습 · 사전) -->
+    <!-- 하단 탭 5개 (기획안 v2 기준: 홈 · 내 성적 · 대학 탐색 · 지원 계획 · 입시 일정) -->
     <nav class="tab-bar" aria-label="주요 메뉴">
       <div class="tab-bar-inner">
         <button class="tab-btn" type="button" data-nav="home" data-route="home" aria-current="page">
@@ -65,18 +108,20 @@
         </button>
         <button class="tab-btn" type="button" data-nav="explore" data-route="explore">
           <span class="tab-icon" aria-hidden="true">🧭</span>
-          <span>탐색</span>
+          <span>대학 탐색</span>
         </button>
         <button class="tab-btn" type="button" data-nav="practice" data-route="practice">
           <span class="tab-icon" aria-hidden="true">🗂</span>
-          <span>연습</span>
+          <span>지원 계획</span>
         </button>
-        <button class="tab-btn" type="button" data-nav="dict" data-route="dict">
-          <span class="tab-icon" aria-hidden="true">📖</span>
-          <span>사전</span>
+        <button class="tab-btn" type="button" data-nav="schedule" data-route="schedule">
+          <span class="tab-icon" aria-hidden="true">📅</span>
+          <span>입시 일정</span>
         </button>
       </div>
     </nav>
+
+    <button id="back-to-top" type="button" class="back-to-top hidden" aria-label="맨 위로 이동">↑</button>
 
     <!-- 첫 실행 온보딩 (1장) -->
     <div id="onboarding-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
@@ -165,6 +210,6 @@
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <script type="module" src="./app/core.js?v=0.5.1"></script>
+    <script type="module" src="./app/core.js?v=0.6.0-menu1"></script>
   </body>
 </html>
